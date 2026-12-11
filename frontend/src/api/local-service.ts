@@ -2,6 +2,7 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import { isSharedCheckKey, issueConfirmReceipt } from '@/domain/shared-check'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
@@ -76,6 +77,11 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const next = [...rows]
   next[index] = updated
   saveRows(key, next)
+  // 动物观测与栖息地评估共用同一套原登记号回执规则：
+  // 「确认记录」的行状态流转、输出字段与提示语保持原样，只额外落一条共用确认回执。
+  if (action === '确认记录' && isSharedCheckKey(key)) {
+    issueConfirmReceipt(key, updated, action)
+  }
   return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
 }
 

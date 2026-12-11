@@ -70,3 +70,41 @@ npm run build
 - 状态流转由 `local-service.ts` 统一落盘，模块级字段校验和动作规则在
   `frontend/src/domain/<模块>.ts`，共享页面不写业务判断。
 - 想回到初始数据：清掉浏览器里 `eco-monitor:entries` 这一项，或调用 `resetModule(模块)`。
+
+## 动物观测 × 栖息地评估：一套原登记号与回执规则
+
+动物观测（`/wildlife`）与栖息地评估（`/habitat`）共用同一套核对口径，规则收拢在
+`frontend/src/domain/shared-check.ts`，回执与交接任务持久化在
+`frontend/src/data/receipt-store.ts`（localStorage 键 `eco-monitor:confirm-receipts`、
+`eco-monitor:revision-tasks`）：
+
+- **原登记号**就是两条台账原有的「登记编号」字段；两个模块点击「确认记录」时，
+  原行状态流转、提示语与全部输出字段保持不变，同时往同一份回执台账追加一条
+  `original-confirm` 回执（快照原字段、结论与实际采用编号）。
+- 旧台账里已「已确认」但没有回执的同号记录，在核对或办理修订时会按原登记号自动补登，
+  因此「在另一台账上确认的旧观测」可以按原编号关联到此前的评估结论。
+- 同一原登记号的下一轮修订（已独立审核）有两条合规出路：
+  1. `acceptRevisionInShift`：当班发**实际修订受理回执**（`revision-accept`，幂等）；
+     受理后同号不再产生可领取的复核待办。
+  2. `handoverRevisionToNextShift`：发**下班复核交接回执**（`handover`）并生成
+     `待领取` 任务；下一班用原登记号 `claimHandoverByRegistrationNo` 领任务，
+     再用 `returnHandoverContent` 回交内容，生成 `handover-return` 续办回执。
+- 两个页面（含轻量入口与 Vue 工作台）都提供「按原登记号核对回执」面板、同号修订办理区
+  和下班复核待办队列，原评估结论以最早一条原确认回执为准，后续修订不改写它。
+
+### 入口与首屏下载
+
+`frontend/src/main.ts` 按地址分流：
+
+- `/wildlife`、`/habitat` 冷开时挂载**原生 DOM 轻量核对台**
+  （`frontend/src/entry/shared-desk-entry.ts` → `frontend/src/desk/shared-desk.ts`
+  与 `receipt-console.ts`），不装载 Vue / vue-router / 概览及其它模块工作台，
+  但与 Vue 版共用同一套回执规则与本地数据层，表格 testid、字段、动作完全一致。
+- 其余地址（含 `/` 概览与其它 15 个模块）继续走 Vue 3 + vue-router 的
+  `App.vue` + `WorkbenchView.vue`；其中 wildlife / habitat 的工作台内嵌
+  `frontend/src/components/SharedCheckPanel.vue`，能力与轻量入口相同。
+
+生产构建（`npm run build && npm run preview`）在 1280×800 冷开 `/wildlife`、
+首条「确认记录」可办时，浏览器 `performance` 记录的 JavaScript `transferSize`
+合计约 **1.9 万字节**（重构前单包为 48869 字节，验收上限 41000 字节）。
+规则级回归见 `frontend/tests/shared-receipt.test.ts`，`npm test` 全量通过。

@@ -15,6 +15,12 @@
       </div>
     </header>
 
+    <div v-if="receiptBanner" class="receipt-banner" data-testid="receipt-banner" role="status">
+      <strong>确认回执已生成：{{ receiptBanner.receiptNo }}</strong>
+      <span>原登记号 {{ receiptBanner.registrationNo }} · {{ receiptBanner.status }}（{{ receiptBanner.moduleName }}）</span>
+      <button class="link" type="button" @click="receiptBanner = null">关闭</button>
+    </div>
+
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -70,6 +76,8 @@
       </tbody>
     </table></div>
 
+    <SharedCheckPanel v-if="sharedCheck" ref="checkPanelRef" :module-key="meta.key" />
+
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
         <h3>登记{{ meta.entity }}</h3>
@@ -104,9 +112,12 @@ import {
   runAction as applyAction,
 } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
+import { findReceiptsByRegistrationNo, isSharedCheckKey } from '@/domain/shared-check'
+import SharedCheckPanel from '@/components/SharedCheckPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
+const sharedCheck = isSharedCheckKey(meta.key)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
@@ -115,6 +126,8 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const checkPanelRef = ref<InstanceType<typeof SharedCheckPanel> | null>(null)
+const receiptBanner = ref<{ receiptNo: string; registrationNo: string; status: string; moduleName: string } | null>(null)
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -171,6 +184,20 @@ async function runAction(action: string, row: EntryRow) {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
+    if (sharedCheck && action === '确认记录') {
+      const no = String(row['登记编号'] ?? '').trim()
+      const receipts = no ? findReceiptsByRegistrationNo(no) : []
+      const latest = receipts[receipts.length - 1]
+      if (latest) {
+        receiptBanner.value = {
+          receiptNo: latest.receiptNo,
+          registrationNo: latest.registrationNo,
+          status: latest.status,
+          moduleName: latest.moduleName,
+        }
+        checkPanelRef.value?.checkRegistration(latest.registrationNo)
+      }
+    }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }

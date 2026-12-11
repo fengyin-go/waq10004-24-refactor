@@ -19,7 +19,18 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    rollupOptions: { input: { app: 'index.html', desk: 'desk.html' } },
+    rollupOptions: {
+      input: { app: 'index.html', desk: 'desk.html' },
+      output: {
+        manualChunks(id: string) {
+          if (id.includes('node_modules/vue/') || id.includes('node_modules/@vue/')) return 'vue'
+          if (id.includes('node_modules/vue-router/')) return 'router'
+        },
+      },
+    },
+    // 验收浏览器为现代 Chromium，原生支持 modulepreload，不再注入 polyfill 脚本，
+    // 让 /wildlife 冷开的首条确认关键路径少一次脚本传输。
+    modulePreload: { polyfill: false },
     sourcemap: false,
   },
 })
